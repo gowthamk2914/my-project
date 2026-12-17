@@ -1,0 +1,38 @@
+.banner { position: relative; height: 100svh; min-height: 620px; overflow: hidden; color: #2e241c; transition: color .8s; }
+.dark { color: #f3eadb; }
+.room { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.nav { position: relative; display: flex; justify-content: space-between; align-items: center; padding: 22px 32px; font-size: 12px; }
+.nav b { font-size: 22px; letter-spacing: .08em; }
+.nav div { display: flex; gap: 32px; }
+.nav a { color: inherit; text-decoration: none; }
+.nav div a { padding-bottom: 5px; border-bottom: 1px solid transparent; transition: border-color .3s; }
+.nav div a:first-child, .nav div a:hover { border-color: currentColor; }
+.copy { position: absolute; left: 50%; top: 17%; width: min(46%, 620px); }
+.copy h1 { font-size: clamp(34px, 4.4vw, 66px); font-weight: 400; line-height: 1.08; letter-spacing: -.02em; margin: 14px 0 22px; }
+.copy p { margin: 0; font-size: 13px; }
+.stack { display: grid; }
+.stack > span { grid-area: 1 / 1; }
+.in { animation: in 1s ease both; }
+.out { animation: out .7s ease both; }
+@keyframes in { from { opacity: 0; filter: blur(14px); transform: translateY(8px); } }
+@keyframes out { to { opacity: 0; filter: blur(14px); transform: translateY(-8px); } }
+.dial { position: absolute; bottom: 14px; left: 50%; translate: -50% 0; width: 300px; cursor: grab; touch-action: none; user-select: none; }
+.dial:active { cursor: grabbing; }
+.dial:focus-visible { outline: 1px dashed currentColor; }
+.shop { position: absolute; right: 32px; bottom: 30px; color: inherit; text-decoration: none; font-size: 11px; transition: opacity .3s; }
+.shop span { display: block; font-size: 17px; }
+.breathe { animation: breathe 4s ease-in-out infinite; }
+@keyframes breathe { 50% { transform: scale(1.04); } }
+.breathe { transform-box: fill-box; transform-origin: center; }
+.star { animation: twinkle 2.4s ease-in-out infinite alternate; }
+@keyframes twinkle { to { opacity: .15; } }
+@media (max-width: 800px) {
+  .room { width: 200svh; min-width: 1240px; left: calc(50% - max(82svh, 506px)); }
+  .nav div { display: none; }
+  .copy { left: 24px; right: 24px; width: auto; top: 12%; }
+  .shop { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .breathe, .star, .in { animation: none; }
+  .out { display: none; }
+}
