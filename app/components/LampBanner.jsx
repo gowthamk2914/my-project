@@ -31,30 +31,44 @@ const LINES = [
 
 const hex = (c) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16));
 const lerp = (a, b, t) => a + (b - a) * t;
-const mix = (a, b, t) => `rgb(${hex(a).map((v, i) => Math.round(lerp(v, hex(b)[i], t)))})`;
 const clamp = (h) => Math.min(MAX, Math.max(MIN, h));
+const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+
+// Curved (Catmull-Rom) blending, so the light never changes pace abruptly at a keyframe
+const curve = (p, a, b, d, t) =>
+  0.5 * (2 * a + (b - p) * t + (2 * p - 5 * a + 4 * b - d) * t * t + (3 * a - p - 3 * b + d) * t * t * t);
 
 function sample(h) {
   const i = Math.max(1, KEYS.findIndex((k) => k[0] >= h));
-  const a = KEYS[i - 1], b = KEYS[i], t = (h - a[0]) / (b[0] - a[0]);
+  const k = [KEYS[i - 2] || KEYS[i - 1], KEYS[i - 1], KEYS[i], KEYS[i + 1] || KEYS[i]];
+  const t = (h - k[1][0]) / (k[2][0] - k[1][0]);
+  const num = (col) => curve(...k.map((r) => r[col]), t);
+  const color = (col) => {
+    const c = k.map((r) => hex(r[col]));
+    return `rgb(${[0, 1, 2].map((n) => Math.round(Math.min(255, Math.max(0, curve(...c.map((x) => x[n]), t)))))})`;
+  };
   return {
-    tint: mix(a[1], b[1], t), skyTop: mix(a[2], b[2], t), skyLow: mix(a[3], b[3], t),
-    beam: lerp(a[4], b[4], t), lamp: lerp(a[5], b[5], t),
+    tint: color(1), skyTop: color(2), beam: Math.max(0, num(4)),
+    lamp: smooth(20, 20.6, h),   // light around the shade comes first
+    night: smooth(20.15, 21.4, h), // then the whole room settles
   };
 }
 
-// Eases the shown time toward the chosen time, so every minute in between is drawn
+// A spring glides the shown time to the chosen time, with a soft start and stop
 function useSmoothHour() {
   const [hour, setHour] = useState(8);
   const target = useRef(8);
   useEffect(() => {
     const d = new Date();
     target.current = clamp(d.getHours() + d.getMinutes() / 60);
-    let id, last = performance.now();
-    const tick = (t) => {
-      const k = 1 - Math.exp(-(t - last) / 220);
-      last = t;
-      setHour((h) => (Math.abs(target.current - h) < 0.002 ? target.current : h + (target.current - h) * k));
+    let id, x = 8, speed = 0, last = performance.now();
+    const tick = (now) => {
+      const dt = Math.min(0.04, (now - last) / 1000);
+      last = now;
+      speed += (28 * (target.current - x) - 10.6 * speed) * dt;
+      x += speed * dt;
+      if (Math.abs(target.current - x) < 0.002 && Math.abs(speed) < 0.01) { x = target.current; speed = 0; }
+      setHour(clamp(x));
       id = requestAnimationFrame(tick);
     };
     id = requestAnimationFrame(tick);
@@ -85,18 +99,26 @@ function Room({ hour, v }) {
     <svg className={s.room} viewBox="0 0 1774 887" preserveAspectRatio="xMinYMax slice" aria-hidden="true">
       <defs>
         <radialGradient id="glow"><stop stopColor="#ffbd66" stopOpacity=".9" /><stop offset=".3" stopColor="#e08a35" stopOpacity=".45" /><stop offset="1" stopColor="#b45f1c" stopOpacity="0" /></radialGradient>
+        <radialGradient id="fall"><stop offset=".45" stopColor="#fff" /><stop offset="1" stopColor="#000" /></radialGradient>
+        <filter id="haze" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="6" /></filter>
         <filter id="soft" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="16" /></filter>
         <clipPath id="glass"><path d="M0 0H108V545H0ZM0 578H106V688L0 716Z" /></clipPath>
       </defs>
 
       <image {...photo} style={{ filter: `contrast(${1 - dusk * 0.18}) saturate(${1 - dusk * 0.4}) brightness(${1 - dusk * 0.08})` }} />
 
-      {/* slanted sunbeams that travel across the wall */}
-      <g opacity={v.beam * 0.7} style={{ mixBlendMode: "soft-light" }} filter="url(#soft)" fill="#ffe2a0">
+      {/* leaves outside stir slightly */}
+      <g clipPath="url(#glass)"><image {...photo} className={s.leaves} /></g>
+
+      {/* soft window light and branch shadows that travel with the sun */}
+      <g opacity={v.beam * 0.45} style={{ mixBlendMode: "soft-light" }} filter="url(#soft)" fill="#ffd890">
         {[0, 1, 2].map((i) => (
-          <path key={i} d={`M360 ${i * 170 - 60} L${1500 + sun * 260} ${230 + i * 170 - sun * 120} v90 L360 ${50 + i * 170}Z`} />
+          <path key={i} d={`M380 ${i * 180 - 40} L${1450 + sun * 260} ${220 + i * 180 - sun * 120} v100 L380 ${70 + i * 180}Z`} />
         ))}
       </g>
+      <path className={s.sway} transform={`translate(${70 + sun * 90} ${20 - Math.abs(sun) * 35})`}
+        d="M400 490C395 380 360 300 300 240M400 490C405 370 450 270 540 200M400 440C390 350 400 260 420 180M352 310l-70-15M460 300l90 0"
+        fill="none" stroke="#7a4a22" strokeWidth="7" strokeLinecap="round" opacity={v.beam * 0.22} filter="url(#haze)" />
 
       {/* room colour for the hour */}
       <rect width="1774" height="887" fill={v.tint} style={{ mixBlendMode: "multiply" }} />
@@ -104,11 +126,21 @@ function Room({ hour, v }) {
       {/* blue hour: the sky darkens before the lamp comes on */}
       <rect clipPath="url(#glass)" width="110" height="720" fill={v.skyTop} opacity={dusk * 0.75} style={{ mixBlendMode: "multiply" }} />
 
-      {/* real night photo, lamp lit, fades in over the tinted day photo */}
-      <image href="/room-night.png" width="1774" height="887" opacity={v.lamp} />
-
-      {/* a gentle breathing of the lamp light */}
+      {/* lamp on: real night photo, spreading outward from the shade */}
+      <mask id="spread">
+        <ellipse cx="724" cy="430" rx={220 + v.night * 700} ry={200 + v.night * 520} fill="url(#fall)" />
+      </mask>
+      <image href="/room-night.png" width="1774" height="887" opacity={v.lamp} mask="url(#spread)" />
+      <image href="/room-night.png" width="1774" height="887" opacity={v.night} />
       <ellipse className={s.breathe} cx="724" cy="420" rx="260" ry="220" fill="url(#glow)" opacity={v.lamp * 0.12} style={{ mixBlendMode: "screen" }} />
+
+      {/* dust drifting in the light */}
+      <g fill="#ffe9bd" opacity={Math.max(v.beam * 0.8, v.lamp * 0.6)}>
+        {Array.from({ length: 18 }, (_, i) => (
+          <circle key={i} className={s.mote} style={{ animationDelay: `${-i * 0.9}s` }}
+            cx={(v.lamp > 0.5 ? 600 : 180) + ((i * 97) % 280)} cy={300 + ((i * 61) % 320)} r={1 + (i % 3) * 0.6} />
+        ))}
+      </g>
 
       {hour > 19.5 && Array.from({ length: 14 }, (_, i) => (
         <circle key={i} className={s.star} style={{ animationDelay: `${i * 0.37}s` }} cx={8 + ((i * 29) % 92)} cy={14 + ((i * 53) % 190)} r="1.4" fill="#fff" />

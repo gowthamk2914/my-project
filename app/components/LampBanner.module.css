@@ -36,3 +36,10 @@
   .breathe, .star, .in { animation: none; }
   .out { display: none; }
 }
+.leaves { animation: leaves 5s ease-in-out infinite alternate; }
+@keyframes leaves { to { transform: translate(-2px, 1.5px); } }
+.sway { animation: branch 6s ease-in-out infinite alternate; }
+@keyframes branch { to { translate: 7px 2px; } }
+.mote { opacity: 0; animation: mote 9s ease-in-out infinite; }
+@keyframes mote { 50% { opacity: .8; translate: 14px -26px; } to { translate: 26px -48px; } }
+@media (prefers-reduced-motion: reduce) { .leaves, .sway, .mote { animation: none; } }
